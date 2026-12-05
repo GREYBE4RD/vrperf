@@ -4,6 +4,14 @@ Past vrperf release notes are retained here. For the newest changes, see [latest
 
 ---
 
+# vrperf v1.43.0 (2026-11-23)
+
+- Move earlier release notes to the separate [release history](https://github.com/GREYBE4RD/vrperf/blob/main/CHANGELOG.md), preserving entries from v1.20.0 through v1.42.0.
+- Keep `RELEASE_NOTES.md` focused on the current release so new GitHub Releases have a short description.
+- Update README and developer documentation to link to both files. No changes to application behaviour or saved settings.
+
+---
+
 # vrperf v1.42.0 (2026-11-23)
 
 - Keep the watch's cumulative DROP value red for exactly as long as a red dropped-frame bar remains visible in the watch graph, rather than for a fixed five-second period.

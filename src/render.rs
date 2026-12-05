@@ -37,7 +37,8 @@ const BG: [u8; 4] = [15, 20, 28, 245]; // v1.11 straight RGBA
 const TEXT: [u8; 4] = [235, 242, 250, 255];
 const MUTED: [u8; 4] = [158, 175, 193, 255];
 const CPU: [u8; 4] = [96, 171, 255, 255];
-const GPU: [u8; 4] = [100, 225, 163, 255];
+const GPU: [u8; 4] = [100, 225, 163, 255]; // preserve HEAD GPU green
+const WATCH_GPU: [u8; 4] = [0, 221, 229, 255]; // cyan, distinct from healthy green
 const HEALTHY: [u8; 4] = [112, 220, 160, 255]; // normal watch measurements
 // Separate warning colours preserve CPU/GPU identity above the frame budget.
 const CPU_OVER_BUDGET: [u8; 4] = [255, 204, 79, 255]; // amber
@@ -164,10 +165,12 @@ impl Renderer {
         // independent green/orange/red state. The Hz reference stays white.
         let top: [&[WristRun<'_>]; 6] = [
             &[("FPS:", TEXT), (fps_value, wrist_fps_colour(fps, hz)), (&hz_text, TEXT)],
-            &[("CPU:", TEXT), (cpu_ms_value,
-                wrist_frametime_colour(latest.map(|f| f.cpu_ms), budget)), ("ms", TEXT)],
-            &[("GPU:", TEXT), (gpu_ms_value,
-                wrist_frametime_colour(latest.map(|f| f.gpu_ms), budget)), ("ms", TEXT)],
+            &[("CPU:", CPU), (cpu_ms_value,
+                wrist_frametime_colour(latest.map(|f| f.cpu_ms), budget,
+                    CPU, CPU_OVER_BUDGET)), ("ms", TEXT)],
+            &[("GPU:", WATCH_GPU), (gpu_ms_value,
+                wrist_frametime_colour(latest.map(|f| f.gpu_ms), budget,
+                    WATCH_GPU, GPU_OVER_BUDGET)), ("ms", TEXT)],
             &[("DROP:", TEXT), (drops_text, wrist_drop_colour(drops_value,
                 watch_drop_bar_visible(&monitor.samples, graph_active)))],
             &[("RES:", TEXT), (resolution_number,
@@ -207,11 +210,11 @@ impl Renderer {
             &[("BAT:H", TEXT), (hmd_number, battery_colour(devices.hmd)),
                 ("/L", TEXT), (left_number, battery_colour(devices.left)),
                 ("/R", TEXT), (right_number, battery_colour(devices.right)), ("%", TEXT)],
-            &[("CPU:", TEXT), (cpu_usage_value, usage_colour(hw.cpu_load)), ("%", TEXT),
+            &[("CPU:", CPU), (cpu_usage_value, usage_colour(hw.cpu_load)), ("%", TEXT),
                 (cpu_temp_value, temperature_colour(hw.cpu_temp_c)), ("°", TEXT)],
             &[("RAM:", TEXT), (ram_used, memory_colour(hw.ram_used_gib, hw.ram_total_gib)),
                 ("/", TEXT), (ram_total, if ram_total == "--" { MUTED } else { TEXT })],
-            &[("GPU:", TEXT), (gpu_usage_value, usage_colour(hw.gpu_load)), ("%", TEXT),
+            &[("GPU:", WATCH_GPU), (gpu_usage_value, usage_colour(hw.gpu_load)), ("%", TEXT),
                 (gpu_temp_value, temperature_colour(hw.gpu_temp_c)), ("°", TEXT)],
             &[("VRA:", TEXT), (vram_used, memory_colour(hw.vram_used_gib, hw.vram_total_gib)),
                 ("/", TEXT), (vram_total, if vram_total == "--" { MUTED } else { TEXT })],
@@ -233,8 +236,9 @@ impl Renderer {
         if !active { return; }
         // Colour only the portions of each trace above budget. The transition
         // is calculated per pixel, including between adjacent frame samples.
+        let gpu_normal = if self.mode.wrist() { WATCH_GPU } else { GPU };
         for (gpu, normal, warning) in [
-            (true, GPU, GPU_OVER_BUDGET),
+            (true, gpu_normal, GPU_OVER_BUDGET),
             (false, CPU, CPU_OVER_BUDGET),
         ] {
             let mut previous: Option<(i32, i32, f32)> = None;
@@ -639,12 +643,13 @@ fn wrist_fps_colour(fps: Option<f32>, hz: f32) -> [u8; 4] {
         _ => MUTED,
     }
 }
-fn wrist_frametime_colour(ms: Option<f32>, budget: f32) -> [u8; 4] {
+fn wrist_frametime_colour(ms: Option<f32>, budget: f32,
+    normal: [u8; 4], warning: [u8; 4]) -> [u8; 4] {
     match ms {
         Some(v) if v.is_finite() && v >= 0.0 && budget.is_finite() && budget > 0.0 => {
             if v > 2.0 * budget { RESOURCE_CRITICAL }
-            else if v > budget { RESOURCE_WARNING }
-            else { HEALTHY }
+            else if v > budget { warning }
+            else { normal }
         }
         _ => MUTED,
     }
@@ -794,13 +799,14 @@ mod tests {
             let mut r = Renderer::for_mode(mode);
             let bottom = 10 + 50 - 1;
             // CPU over budget; GPU within budget.
+            let gpu_normal = if mode.wrist() { WATCH_GPU } else { GPU };
             let history = VecDeque::from([FrameSample {
                 cpu_ms: 15.0, gpu_ms: 6.0, dropped: 0,
             }; 4]);
             r.graph(&history, true, 10, 10, 30, 50, 10.0);
             assert_eq!(pixel_at(&r, 38, frame_y(15.0, 10.0, bottom, 50)),
                 CPU_OVER_BUDGET);
-            assert_eq!(pixel_at(&r, 38, frame_y(6.0, 10.0, bottom, 50)), GPU);
+            assert_eq!(pixel_at(&r, 38, frame_y(6.0, 10.0, bottom, 50)), gpu_normal);
             // GPU over budget; CPU within budget.
             let history = VecDeque::from([FrameSample {
                 cpu_ms: 6.0, gpu_ms: 15.0, dropped: 0,
@@ -1075,10 +1081,14 @@ mod tests {
         assert_eq!(wrist_fps_colour(Some(80.0), 90.0), RESOURCE_WARNING);
         assert_eq!(wrist_fps_colour(Some(45.0), 90.0), RESOURCE_CRITICAL);
         assert_eq!(wrist_fps_colour(None, 90.0), MUTED);
-        assert_eq!(wrist_frametime_colour(Some(10.0), 11.11), HEALTHY);
-        assert_eq!(wrist_frametime_colour(Some(12.0), 11.11), RESOURCE_WARNING);
-        assert_eq!(wrist_frametime_colour(Some(24.0), 11.11), RESOURCE_CRITICAL);
-        assert_eq!(wrist_frametime_colour(None, 11.11), MUTED);
+        assert_eq!(wrist_frametime_colour(Some(10.0), 11.11,
+            CPU, CPU_OVER_BUDGET), CPU);
+        assert_eq!(wrist_frametime_colour(Some(12.0), 11.11,
+            CPU, CPU_OVER_BUDGET), CPU_OVER_BUDGET);
+        assert_eq!(wrist_frametime_colour(Some(24.0), 11.11,
+            CPU, CPU_OVER_BUDGET), RESOURCE_CRITICAL);
+        assert_eq!(wrist_frametime_colour(None, 11.11,
+            CPU, CPU_OVER_BUDGET), MUTED);
         assert_eq!(wrist_drop_colour(Some(0), false), HEALTHY);
         assert_eq!(wrist_drop_colour(Some(1), true), RESOURCE_CRITICAL);
         assert_eq!(wrist_drop_colour(Some(12), false), HEALTHY);
@@ -1088,6 +1098,34 @@ mod tests {
         assert_eq!(battery_colour(Some(20)), RESOURCE_WARNING);
         assert_eq!(battery_colour(Some(10)), RESOURCE_CRITICAL);
     }
+    #[test]
+    fn watch_cpu_gpu_values_match_graph_colours_and_budget_thresholds() {
+        assert_ne!(WATCH_GPU, GPU);
+        assert_ne!(WATCH_GPU, HEALTHY);
+        for (normal, warning) in [(CPU, CPU_OVER_BUDGET),
+            (WATCH_GPU, GPU_OVER_BUDGET)] {
+            assert_eq!(wrist_frametime_colour(Some(9.99), 10.0, normal, warning), normal);
+            assert_eq!(wrist_frametime_colour(Some(10.0), 10.0, normal, warning), normal);
+            assert_eq!(wrist_frametime_colour(Some(10.01), 10.0, normal, warning), warning);
+            assert_eq!(wrist_frametime_colour(Some(20.0), 10.0, normal, warning), warning);
+            assert_eq!(wrist_frametime_colour(Some(20.01), 10.0, normal, warning), RESOURCE_CRITICAL);
+            assert_eq!(wrist_frametime_colour(None, 10.0, normal, warning), MUTED);
+            assert_eq!(wrist_frametime_colour(Some(f32::NAN), 10.0, normal, warning), MUTED);
+        }
+        // Both watch orientations use the cyan GPU label. HEAD remains green.
+        for mode in [Mode::Left, Mode::Right] {
+            let mut r = Renderer::for_mode(mode);
+            r.draw(&FrameMonitor::new(), &HardwareStats::default(),
+                &DeviceStats::default(), 90.0);
+            assert!(r.pixels().chunks_exact(4).any(|pixel| pixel == WATCH_GPU));
+            assert!(r.pixels().chunks_exact(4).any(|pixel| pixel == CPU));
+        }
+        let mut head = Renderer::for_mode(Mode::Head);
+        head.draw(&FrameMonitor::new(), &HardwareStats::default(),
+            &DeviceStats::default(), 90.0);
+        assert!(!head.pixels().chunks_exact(4).any(|pixel| pixel == WATCH_GPU));
+    }
+
     #[test]
     fn watch_coloured_runs_do_not_change_text_widths() {
         let top = [("FPS:", TEXT), ("72", HEALTHY), ("/90Hz", TEXT)];

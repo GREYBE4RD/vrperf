@@ -8,7 +8,7 @@
 
 The top watch row shows measured FPS and target refresh rate together (`FPS:72/90Hz`), CPU/GPU frame time, dropped frames, resolution and local time. The lower row shows headset, left and right controller batteries (`BAT:H99/L85/R72%`), CPU utilisation and temperature, system memory (`RAM`), GPU utilisation and temperature, and video memory (`VRA`).
 
-In watch mode, headings use colons instead of spaces. CPU/GPU usage and temperature have no space between them (for example `CPU:21%50°`). The watch omits the numeric frame-budget field; its graph still shows the reference line. White text marks fixed labels, units, battery separators, memory totals and target Hz. Normal measurements are green; warning measurements turn orange or red. Missing values are grey. The clock stays white. Each battery is coloured separately, and CPU/GPU graph lines retain their distinct colours.
+In watch mode, headings use colons instead of spaces. CPU/GPU usage and temperature have no space between them (for example `CPU:21%50°`). The watch omits the numeric frame-budget field; its graph still shows the reference line. CPU and GPU watch headings remain blue and cyan, respectively, to identify their graph lines. Other fixed labels, units, battery separators, memory totals and target Hz are white. Healthy measurements normally use green, except the watch's in-budget CPU/GPU frame-time values, which match their blue/cyan headings. Warning measurements turn amber, orange or red as applicable. Missing values are grey, and the clock stays white. Each battery is coloured separately. The watch's bottom-row CPU/GPU utilisation and temperature values retain their existing status colours.
 
 ## Frame times and graph colours
 
@@ -20,12 +20,12 @@ The budget is `1000 / headset refresh rate` milliseconds. At **90 Hz**, a frame 
 | --- | --- |
 | CPU trace within budget | Blue |
 | CPU trace above budget | Amber/yellow |
-| GPU trace within budget | Green |
+| GPU trace within budget | Cyan on watch; green on HEAD |
 | GPU trace above budget | Orange |
 | Dashed horizontal line | Muted amber frame-time budget |
 | Vertical dropped-frame markers | Red |
 
-Only portions of traces above the budget change colour; they return to their normal colours below it. The watch's numeric CPU/GPU frame times are green within budget, orange above budget and red above twice the budget. HEAD keeps its existing CPU/GPU-specific frame-time colours.
+Only portions of traces above the budget change colour; they return to their normal colours below it. On the watch, the CPU frame-time value is blue within budget, amber above budget and red above twice the budget. The GPU frame-time value is cyan within budget, orange above budget and red above twice the budget. The CPU/GPU headings remain blue/cyan, including during warnings. HEAD retains its existing frame-time and graph colours.
 
 The graph uses about 65% of its height for times below budget and 35% for times from one to twice the budget. Larger spikes clip at the top of the graph, while the numeric readout still shows the measured time. Each graph includes individual sampled frames rather than an averaged trace.
 
